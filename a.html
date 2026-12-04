@@ -41,7 +41,8 @@
   .info { padding: 16px; border-bottom: 8px solid #F5F5F5; }
   .info .brand { font-size: 13px; color: #666; }
   .info .name { font-size: 18px; margin-top: 4px; }
-  .product-badge { display: inline-block; margin-top: 8px; padding: 5px 8px; border-radius: 4px; background: #E5484D; color: #FFF; font-size: 12px; font-weight: 700; }
+  .product-badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+  .product-badge { display: inline-block; padding: 5px 8px; border-radius: 4px; background: #E5484D; color: #FFF; font-size: 12px; font-weight: 700; }
   .info .origin { font-size: 13px; color: #AAA; text-decoration: line-through; margin-top: 10px; }
   .info .price-row { font-size: 20px; margin-top: 2px; }
   .info .rv { font-size: 13px; color: #666; margin-top: 8px; }
@@ -161,7 +162,7 @@ const PRODUCTS = [
     exchangeFree: false
   },
   {
-    id: "skirt", itemId: "skirt", category: "하의", brand: "데일리핏", name: "코튼 롱 스커트",
+    id: "skirt", itemId: "1005", category: "하의", brand: "데일리핏", name: "코튼 롱 스커트",
     price: 34900, discount: 0, rating: 4.4, reviews: 41, shape: "skirt", color: "#2F3A2F",
     sizes: [{ size: "S", stock: "있음" }, { size: "M", stock: "품절" }],
     measure: null, model: null,
@@ -180,6 +181,7 @@ const PRODUCTS = [
 // 운영자 화면에서 검수 완료한 값만 적용합니다.
 const SIZE_INFO_STORAGE_KEY = "dailyfit-mall-size-info-v1";
 const DEFAULT_SIZE_INFO = Object.fromEntries(PRODUCTS.map((product) => [product.id, {
+  sizes: product.sizes.map((option) => ({ ...option })),
   measure: product.measure ? JSON.parse(JSON.stringify(product.measure)) : null,
   model: product.model ? { ...product.model } : null
 }]));
@@ -189,11 +191,16 @@ function applyApprovedSizeInfo() {
     const approved = saved.approved && typeof saved.approved === "object" ? saved.approved : {};
     PRODUCTS.forEach((product) => {
       const defaults = DEFAULT_SIZE_INFO[product.id];
+      product.sizes = defaults.sizes.map((option) => ({ ...option }));
       product.measure = defaults.measure ? JSON.parse(JSON.stringify(defaults.measure)) : null;
       product.model = defaults.model ? { ...defaults.model } : null;
-      product.badge = ""; product.badgeStart = ""; product.badgeEnd = "";
+      product.badges = []; product.badgeStart = ""; product.badgeEnd = "";
       const value = approved[product.itemId] || approved[product.id];
       if (!value || typeof value !== "object") return;
+      if (Array.isArray(value.sizes)) {
+        const previous = new Map(product.sizes.map((option) => [option.size, option]));
+        product.sizes = value.sizes.map((size) => typeof size === "string" ? (previous.get(size) || { size, stock: "있음" }) : size);
+      }
       if (value.measure === null || (value.measure && Array.isArray(value.measure.cols) && value.measure.rows && typeof value.measure.rows === "object")) {
         product.measure = value.measure;
       }
@@ -201,7 +208,8 @@ function applyApprovedSizeInfo() {
       else if (value.model && Number.isFinite(Number(value.model.height)) && typeof value.model.size === "string") {
         product.model = { ...(product.model || {}), ...value.model };
       }
-      if (typeof value.badge === "string") product.badge = value.badge;
+      if (Array.isArray(value.badges)) product.badges = value.badges;
+      else if (typeof value.badge === "string" && value.badge) product.badges = [value.badge];
       if (typeof value.startDate === "string") product.badgeStart = value.startDate;
       if (typeof value.endDate === "string") product.badgeEnd = value.endDate;
     });
@@ -209,13 +217,13 @@ function applyApprovedSizeInfo() {
     // 저장 값을 읽지 못하면 기존 상품 데이터를 유지합니다.
   }
 }
-function activeBadge(product) {
-  if (!product.badge || !product.badgeStart || !product.badgeEnd) return "";
+function activeBadges(product) {
+  if (!product.badges?.length || !product.badgeStart || !product.badgeEnd) return "";
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
   if (today < product.badgeStart || today > product.badgeEnd) return "";
-  const text = String(product.badge).replace(/[&<>"']/g, (char) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[char]);
-  return `<span class="product-badge">${text}</span>`;
+  const badges = product.badges.map((badge) => String(badge).replace(/[&<>"']/g, (char) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[char]));
+  return `<div class="product-badges">${badges.map((badge) => `<span class="product-badge">${badge}</span>`).join("")}</div>`;
 }
 applyApprovedSizeInfo();
 window.addEventListener("storage", (event) => {
@@ -299,6 +307,7 @@ function HomePage() {
         <div class="thumb">${productImage(p, 100)}</div>
         <p class="brand">${p.brand}</p>
         <p class="name">${p.name}</p>
+        ${activeBadges(p)}
         ${priceRow(p)}
         <p class="rv">★ ${p.rating} · 리뷰 ${p.reviews}</p>
       </button>`).join("")}
@@ -325,7 +334,7 @@ function DetailPage() {
     <div class="info">
       <p class="brand">${p.brand} ›</p>
       <p class="name">${p.name}</p>
-      ${activeBadge(p)}
+      ${activeBadges(p)}
       ${p.discount ? `<p class="origin">${won(p.price)}</p>` : ""}
       ${priceRow(p)}
       <p class="rv">★ ${p.rating} · 리뷰 ${p.reviews}</p>
