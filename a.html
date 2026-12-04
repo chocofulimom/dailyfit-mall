@@ -203,8 +203,18 @@ function applyApprovedSizeInfo() {
         const previous = new Map(product.sizes.map((option) => [option.size, option]));
         product.sizes = value.sizes.map((size) => typeof size === "string" ? (previous.get(size) || { size, stock: "있음" }) : size);
       }
-      if (value.measure === null || (value.measure && Array.isArray(value.measure.cols) && value.measure.rows && typeof value.measure.rows === "object")) {
-        product.measure = value.measure;
+      if (value.measure === null) {
+        product.measure = null;
+      } else if (value.measure && Array.isArray(value.measure.cols) && value.measure.rows && typeof value.measure.rows === "object") {
+        const removedIndex = value.measure.cols.indexOf("총장(롱버전)");
+        if (removedIndex < 0) product.measure = value.measure;
+        else {
+          const cols = value.measure.cols.filter((_, index) => index !== removedIndex);
+          const rows = Array.isArray(value.measure.rows)
+            ? value.measure.rows.map((row) => row.filter((_, index) => index !== removedIndex))
+            : Object.fromEntries(Object.entries(value.measure.rows).map(([size, row]) => [size, row.filter((_, index) => index !== removedIndex)]));
+          product.measure = { ...value.measure, cols, rows };
+        }
       }
       if (value.model === null) product.model = null;
       else if (value.model && Number.isFinite(Number(value.model.height)) && typeof value.model.size === "string") {
@@ -287,18 +297,7 @@ function priceRow(p) {
 }
 
 function measureForDisplay(p) {
-  if (!p.measure || p.itemId !== "1001" || p.measure.cols.includes("총장(롱버전)")) return p.measure;
-  const totalIndex = p.measure.cols.indexOf("총장");
-  if (totalIndex < 0) return p.measure;
-  const cols = [...p.measure.cols];
-  cols.splice(totalIndex + 1, 0, "총장(롱버전)");
-  const rows = Object.fromEntries(Object.entries(p.measure.rows).map(([size, values]) => {
-    const next = [...values];
-    const total = Number(values[totalIndex]);
-    next.splice(totalIndex + 1, 0, Number.isFinite(total) ? total + 5 : "");
-    return [size, next];
-  }));
-  return { cols, rows };
+  return p.measure;
 }
 
 function topBar(withBack) {
