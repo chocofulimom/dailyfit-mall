@@ -210,8 +210,8 @@ function applyApprovedSizeInfo() {
       else if (value.model && Number.isFinite(Number(value.model.height)) && typeof value.model.size === "string") {
         product.model = { ...(product.model || {}), ...value.model };
       }
-      if (Array.isArray(value.badges)) product.badges = value.badges;
-      else if (typeof value.badge === "string" && value.badge) product.badges = [value.badge];
+      if (Array.isArray(value.badges)) product.badges = value.badges.filter((badge) => badge === "롱기장 추가");
+      else if (value.badge === "롱기장 추가") product.badges = [value.badge];
       if (typeof value.startDate === "string") product.badgeStart = value.startDate;
       if (typeof value.endDate === "string") product.badgeEnd = value.endDate;
     });
