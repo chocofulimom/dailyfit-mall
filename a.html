@@ -51,7 +51,8 @@
   .tab.on { color: #111; font-weight: 700; border-bottom: 2px solid #111; }
   .detail-img { margin: 0 16px 8px; height: 260px; background: #F7F5F2; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: #BBB; font-size: 13px; }
   .detail-img:first-of-type { margin-top: 16px; }
-  .size-table { margin: 24px 16px; }
+  .size-table { margin: 24px 16px; overflow-x: auto; }
+  .long-size-table table { min-width: 470px; }
   .size-table h4 { font-size: 15px; margin-bottom: 10px; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: center; }
   th, td { border: 1px solid #E5E5E5; padding: 9px 4px; }
@@ -84,6 +85,7 @@
   .size-info-dim { position: fixed; inset: 0; z-index: 22; background: rgba(0,0,0,0.45); }
   .size-info-sheet { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 430px; max-height: 75vh; overflow-y: auto; padding: 10px 16px calc(20px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; background: #FFF; z-index: 23; }
   .size-info-sheet h3 { margin: 2px 0 16px; font-size: 17px; }
+  .size-info-section { overflow-x: auto; }
   .size-info-section + .size-info-section { margin-top: 20px; }
   .size-info-section h4 { margin-bottom: 10px; font-size: 14px; }
   .size-info-model { padding: 14px; border-radius: 10px; background: #F7F7F7; font-size: 14px; }
@@ -284,6 +286,21 @@ function priceRow(p) {
   return `<div class="price-row">${p.discount ? `<span class="dc">${p.discount}%</span>` : ""}<span class="price">${won(salePrice(p))}</span></div>`;
 }
 
+function measureForDisplay(p) {
+  if (!p.measure || p.itemId !== "1001" || p.measure.cols.includes("총장(롱버전)")) return p.measure;
+  const totalIndex = p.measure.cols.indexOf("총장");
+  if (totalIndex < 0) return p.measure;
+  const cols = [...p.measure.cols];
+  cols.splice(totalIndex + 1, 0, "총장(롱버전)");
+  const rows = Object.fromEntries(Object.entries(p.measure.rows).map(([size, values]) => {
+    const next = [...values];
+    const total = Number(values[totalIndex]);
+    next.splice(totalIndex + 1, 0, Number.isFinite(total) ? total + 5 : "");
+    return [size, next];
+  }));
+  return { cols, rows };
+}
+
 function topBar(withBack) {
   return `<header class="top">
     ${withBack ? `<button class="back" onclick="go('home')" aria-label="뒤로">‹</button>` : `<button class="logo" onclick="go('home')">데일리핏</button>`}
@@ -320,13 +337,14 @@ function HomePage() {
 // ===================================================
 function DetailPage() {
   const p = findProduct(state.productId);
+  const measure = measureForDisplay(p);
   const detailImages = Array.from({ length: 12 }, (_, i) => `<div class="detail-img">상세 이미지 ${i + 1}/12</div>`).join("");
   // 실측 사이즈 표: 상세 이미지 12장 아래, 페이지 맨 아래에 있음
-  const sizeTable = p.measure ? `
-    <div class="size-table">
+  const sizeTable = measure ? `
+    <div class="size-table ${p.itemId === "1001" ? "long-size-table" : ""}">
       <h4>실측 사이즈 (cm)</h4>
-      <table><tr><th>사이즈</th>${p.measure.cols.map((c) => `<th>${c}</th>`).join("")}</tr>
-      ${Object.entries(p.measure.rows).map(([s, v]) => `<tr><td>${s}</td>${v.map((x) => `<td>${x}</td>`).join("")}</tr>`).join("")}
+      <table><tr><th>사이즈</th>${measure.cols.map((c) => `<th>${c}</th>`).join("")}</tr>
+      ${Object.entries(measure.rows).map(([s, v]) => `<tr><td>${s}</td>${v.map((x) => `<td>${x}</td>`).join("")}</tr>`).join("")}
       </table>
     </div>` : "";
   return `${topBar(true)}
@@ -380,11 +398,12 @@ function OptionSheet(p) {
 }
 
 function SizeInfoSheet(p) {
-  const measure = p.measure ? `
-    <section class="size-info-section">
+  const displayMeasure = measureForDisplay(p);
+  const measure = displayMeasure ? `
+    <section class="size-info-section ${p.itemId === "1001" ? "long-size-table" : ""}">
       <h4>실측 사이즈 (cm)</h4>
-      <table><thead><tr><th>사이즈</th>${p.measure.cols.map((c) => `<th>${c}</th>`).join("")}</tr></thead>
-      <tbody>${Object.entries(p.measure.rows).map(([size, values]) => `<tr class="${state.selectedSize === size ? "selected" : ""}"><td>${size}</td>${values.map((value) => `<td>${value}</td>`).join("")}</tr>`).join("")}</tbody>
+      <table><thead><tr><th>사이즈</th>${displayMeasure.cols.map((c) => `<th>${c}</th>`).join("")}</tr></thead>
+      <tbody>${Object.entries(displayMeasure.rows).map(([size, values]) => `<tr class="${state.selectedSize === size ? "selected" : ""}"><td>${size}</td>${values.map((value) => `<td>${value}</td>`).join("")}</tr>`).join("")}</tbody>
       </table>
     </section>` : "";
   const model = p.model ? `
