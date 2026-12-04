@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>데일리핏 상품 정보 운영자</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f3f4f6; color: #171717; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+  button, input, select { font: inherit; }
+  button { cursor: pointer; }
+  .page { width: min(100%, 820px); margin: 0 auto; padding: 20px 16px 48px; }
+  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 20px; }
+  h1 { margin: 0; font-size: 22px; }
+  .role-switch { display: flex; gap: 8px; }
+  .role-button, .reset, .action, .add-column { min-height: 42px; border: 1px solid #d4d4d4; border-radius: 8px; background: #fff; padding: 0 14px; font-weight: 650; }
+  .role-button[aria-pressed="true"] { border-color: #171717; background: #171717; color: white; }
+  .reset { border-color: #e4caca; color: #9b2929; }
+  .card { margin-top: 14px; padding: 18px; border: 1px solid #e5e7eb; border-radius: 12px; background: white; }
+  .product-row { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 12px; }
+  label { display: block; font-size: 13px; font-weight: 650; }
+  select, input[type="text"], input[type="number"] { width: 100%; min-height: 42px; margin-top: 6px; padding: 8px 10px; border: 1px solid #d4d4d4; border-radius: 7px; background: white; color: #171717; }
+  .status { padding: 8px 10px; border-radius: 999px; background: #f4f4f5; font-size: 12px; font-weight: 650; white-space: nowrap; }
+  .status.pending { background: #fff4d6; color: #7a4b00; }
+  .status.approved { background: #e6f5e9; color: #17622a; }
+  .role-note { margin: 12px 0 0; color: #666; font-size: 13px; line-height: 1.55; }
+  h2 { margin: 0 0 12px; font-size: 16px; }
+  .toggle { display: flex; align-items: center; gap: 9px; margin: 0 0 12px; font-size: 14px; }
+  .toggle input { width: 18px; height: 18px; margin: 0; accent-color: #171717; }
+  .measure-editor { overflow-x: auto; }
+  table { width: 100%; min-width: 480px; border-collapse: collapse; font-size: 13px; }
+  th, td { min-width: 76px; padding: 6px; border: 1px solid #e5e7eb; text-align: center; }
+  th:first-child, td:first-child { min-width: 88px; background: #fafafa; font-weight: 650; }
+  th input { min-width: 66px; text-align: center; }
+  td input { min-width: 64px; text-align: center; }
+  .add-column { min-height: 36px; margin-top: 10px; font-size: 13px; }
+  .empty { padding: 14px; border-radius: 8px; background: #f7f7f7; color: #666; font-size: 13px; line-height: 1.5; }
+  .model-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .action { min-width: 126px; }
+  .action.primary { border-color: #171717; background: #171717; color: white; }
+  .action:disabled { cursor: not-allowed; opacity: .45; }
+  .message { min-height: 20px; margin: 12px 0 0; color: #17622a; font-size: 13px; }
+  .message.error { color: #b42318; }
+  .footnote { margin: 16px 2px; color: #777; font-size: 12px; line-height: 1.55; }
+  @media (max-width: 520px) {
+    .page { padding: 14px 12px 32px; }
+    header { align-items: flex-start; }
+    h1 { width: 100%; }
+    .role-switch { flex: 1; }
+    .role-button { flex: 1; }
+    .product-row { grid-template-columns: 1fr; align-items: start; }
+    .status { justify-self: start; }
+    .card { padding: 14px; }
+  }
+</style>
+</head>
+<body>
+<main class="page" id="app"></main>
+<script>
+const STORAGE_KEY = "dailyfit-mall-size-info-v1";
+const INITIAL_PRODUCTS = [
+  { id:"denim", name:"와이드 데님 팬츠", category:"하의", sizes:["S","M","L"], measure:{cols:["허리","허벅지","밑위","총장"],rows:{S:[72,31,28,100],M:[76,32.5,29,101],L:[80,34,30,102]}}, model:{height:168,size:"M"} },
+  { id:"tee", name:"베이직 반팔 티셔츠", category:"상의", sizes:["S","M","L"], measure:{cols:["어깨","가슴","총장"],rows:{S:[44,50,66],M:[46,53,68],L:[48,56,70]}}, model:null },
+  { id:"shirt", name:"오버핏 린넨 셔츠", category:"상의", sizes:["M","L"], measure:null, model:{height:172,size:"M"} },
+  { id:"cardigan", name:"울 블렌드 니트 가디건", category:"아우터", sizes:["FREE"], measure:{cols:["어깨","가슴","총장"],rows:{FREE:[50,58,64]}}, model:{height:166,size:"FREE"} },
+  { id:"skirt", name:"코튼 롱 스커트", category:"하의", sizes:["S","M"], measure:null, model:null },
+  { id:"bag", name:"캔버스 숄더백", category:"가방", sizes:["ONE SIZE"], measure:null, model:null }
+];
+const products = INITIAL_PRODUCTS;
+let role = "작성자";
+let productId = products[0].id;
+let store = readStore();
+let form = {};
+let message = "";
+let messageIsError = false;
+
+function readStore() {
+  try {
+    const value = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+    return { drafts: value.drafts && typeof value.drafts === "object" ? value.drafts : {}, approved: value.approved && typeof value.approved === "object" ? value.approved : {} };
+  } catch (error) {
+    return { drafts: {}, approved: {} };
+  }
+}
+function writeStore() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+}
+function clone(value) { return JSON.parse(JSON.stringify(value)); }
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[char]);
+}
+function product() { return products.find((item) => item.id === productId); }
+function currentData() { return clone(store.drafts[productId] || store.approved[productId] || { measure:product().measure, model:product().model }); }
+function status() {
+  if (store.drafts[productId]) return { label:"검토 대기", className:"pending" };
+  if (store.approved[productId]) return { label:"검수 완료", className:"approved" };
+  return { label:"초기 데이터", className:"" };
+}
+function blankMeasure(item) {
+  const columns = item.measure?.cols || (item.category === "하의" ? ["허리","엉덩이","총장"] : item.category === "가방" ? ["가로","세로","폭"] : ["어깨","가슴","총장"]);
+  return { cols:[...columns], rows:Object.fromEntries(item.sizes.map((size) => [size, columns.map(() => "")])) };
+}
+function setRole(nextRole) {
+  role = nextRole;
+  loadForm();
+  render();
+}
+function loadForm() { form = currentData(); }
+function setMessage(text, isError=false) { message = text; messageIsError = isError; }
+function render() {
+  const item = product();
+  const state = status();
+  const editable = role === "작성자";
+  const pending = Boolean(store.drafts[productId]);
+  const data = form;
+  const measureEnabled = Boolean(data.measure);
+  const modelEnabled = Boolean(data.model);
+  const measureEditor = measureEnabled ? `
+    <div class="measure-editor"><table><thead><tr><th>사이즈</th>${data.measure.cols.map((column,index)=>`<th><input type="text" data-column="${index}" aria-label="실측 항목 ${index+1}" value="${escapeHtml(column)}" ${editable?"":"disabled"}></th>`).join("")}</tr></thead>
+    <tbody>${item.sizes.map((size)=>`<tr><td>${escapeHtml(size)}</td>${data.measure.cols.map((_,index)=>`<td><input type="number" min="0" step="0.1" data-size="${escapeHtml(size)}" data-measure-column="${index}" aria-label="${escapeHtml(size)} ${escapeHtml(data.measure.cols[index])}" value="${escapeHtml(data.measure.rows?.[size]?.[index] ?? "")}" ${editable?"":"disabled"}></td>`).join("")}</tr>`).join("")}</tbody></table></div>
+    ${editable?`<button class="add-column" type="button" data-action="add-column">실측 항목 추가</button>`:""}` : `<div class="empty">실측 정보가 표시되지 않습니다.</div>`;
+  const modelEditor = modelEnabled ? `
+    <div class="model-fields"><label>모델 키 (cm)<input type="number" min="1" max="250" step="1" data-model-height value="${escapeHtml(data.model.height)}" ${editable?"":"disabled"}></label>
+    <label>착용 사이즈<select data-model-size ${editable?"":"disabled"}>${item.sizes.map((size)=>`<option value="${escapeHtml(size)}" ${data.model.size===size?"selected":""}>${escapeHtml(size)}</option>`).join("")}</select></label></div>` : `<div class="empty">모델 착용 정보가 표시되지 않습니다.</div>`;
+  document.getElementById("app").innerHTML = `
+    <header><h1>상품 정보 운영자</h1><div class="role-switch" aria-label="역할 선택">
+      <button class="role-button" type="button" data-role="작성자" aria-pressed="${role==="작성자"}">작성자</button>
+      <button class="role-button" type="button" data-role="검토자" aria-pressed="${role==="검토자"}">검토자</button>
+    </div><button class="reset" type="button" data-action="reset">데이터 초기화</button></header>
+    <section class="card"><div class="product-row"><label>상품 선택<select id="product-select">${products.map((entry)=>`<option value="${entry.id}" ${entry.id===productId?"selected":""}>${entry.name}</option>`).join("")}</select></label>
+      <span class="status ${state.className}">${state.label}</span></div>
+      <p class="role-note">${editable?"작성자 역할: 상품 정보를 수정하고 검토를 요청할 수 있습니다.":pending?"검토자 역할: 요청된 내용을 확인한 뒤 승인할 수 있습니다.":"검토자 역할: 승인할 검토 항목이 없습니다."}</p>
+    </section>
+    <section class="card"><h2>실측 정보</h2><label class="toggle"><input type="checkbox" data-toggle="measure" ${measureEnabled?"checked":""} ${editable?"":"disabled"}>실측표 사용</label>${measureEditor}</section>
+    <section class="card"><h2>모델 착용 정보</h2><label class="toggle"><input type="checkbox" data-toggle="model" ${modelEnabled?"checked":""} ${editable?"":"disabled"}>모델 정보 사용</label>${modelEditor}</section>
+    <section class="card"><div class="actions">${editable?`<button class="action primary" type="button" data-action="submit" ${pending?"":""}>검토 요청</button>`:`<button class="action primary" type="button" data-action="approve" ${pending?"":"disabled"}>승인</button>`}</div>
+      <p class="message ${messageIsError?"error":""}" aria-live="polite">${escapeHtml(message)}</p></section>
+    <p class="footnote">작성자와 검토자 역할은 한 사람이 테스트하기 위한 화면 전환입니다. 데이터는 이 브라우저의 localStorage에 저장되며, 같은 출처의 a.html 탭에 검수 완료된 값이 반영됩니다.</p>`;
+}
+function readFormFromDom() {
+  const item = product();
+  const measureEnabled = Boolean(form.measure);
+  if (measureEnabled) {
+    const cols = [...document.querySelectorAll("[data-column]")].map((input) => input.value.trim());
+    const rows = Object.fromEntries(item.sizes.map((size) => [size, cols.map((_,index) => document.querySelector(`[data-size="${CSS.escape(size)}"][data-measure-column="${index}"]`)?.value ?? "")]));
+    form.measure = { cols, rows };
+  }
+  if (form.model) {
+    form.model.height = document.querySelector("[data-model-height]")?.value ?? form.model.height;
+    form.model.size = document.querySelector("[data-model-size]")?.value ?? form.model.size;
+  }
+}
+function validate(data) {
+  if (data.measure) {
+    if (!data.measure.cols.length || data.measure.cols.some((column)=>!column.trim())) return "실측 항목 이름을 모두 입력해주세요.";
+    for (const size of product().sizes) {
+      const row = data.measure.rows[size] || [];
+      if (row.length !== data.measure.cols.length || row.some((value)=>value==="" || !Number.isFinite(Number(value)) || Number(value)<0)) return `${size} 사이즈 실측값을 모두 입력해주세요.`;
+    }
+  }
+  if (data.model && (!Number.isFinite(Number(data.model.height)) || Number(data.model.height)<1 || Number(data.model.height)>250 || !product().sizes.includes(data.model.size))) return "모델 키와 착용 사이즈를 확인해주세요.";
+  return "";
+}
+function onInput(event) {
+  const target = event.target;
+  if (target.matches("[data-column]")) {
+    const index = Number(target.dataset.column);
+    form.measure.cols[index] = target.value;
+  } else if (target.matches("[data-size]")) {
+    const size = target.dataset.size;
+    const index = Number(target.dataset.measureColumn);
+    form.measure.rows[size][index] = target.value;
+  } else if (target.matches("[data-model-height]")) {
+    form.model.height = target.value;
+  } else if (target.matches("[data-model-size]")) {
+    form.model.size = target.value;
+  }
+}
+document.getElementById("app").addEventListener("input", onInput);
+document.getElementById("app").addEventListener("change", (event) => {
+  const target = event.target;
+  if (target.id === "product-select") {
+    productId = target.value; loadForm(); setMessage(""); render(); return;
+  }
+  if (target.matches("[data-toggle='measure']")) {
+    readFormFromDom(); form.measure = target.checked ? (form.measure || blankMeasure(product())) : null; setMessage(""); render(); return;
+  }
+  if (target.matches("[data-toggle='model']")) {
+    readFormFromDom(); form.model = target.checked ? (form.model || {height:"",size:product().sizes[0]}) : null; setMessage(""); render(); return;
+  }
+  if (target.matches("[data-model-size]")) onInput(event);
+});
+document.getElementById("app").addEventListener("click", (event) => {
+  const roleButton = event.target.closest("[data-role]");
+  if (roleButton) { setRole(roleButton.dataset.role); return; }
+  const action = event.target.closest("[data-action]")?.dataset.action;
+  if (!action) return;
+  if (action === "reset") {
+    localStorage.removeItem(STORAGE_KEY); store = {drafts:{},approved:{}}; loadForm(); setMessage("저장 데이터를 초기화했습니다."); render(); return;
+  }
+  if (action === "add-column") {
+    readFormFromDom(); form.measure.cols.push(""); Object.values(form.measure.rows).forEach((row)=>row.push("")); render(); return;
+  }
+  readFormFromDom();
+  const error = validate(form);
+  if (error) { setMessage(error,true); render(); return; }
+  const clean = { measure:form.measure ? {cols:[...form.measure.cols],rows:Object.fromEntries(Object.entries(form.measure.rows).map(([size,row])=>[size,row.map(Number)]))} : null,
+    model:form.model ? {height:Number(form.model.height),size:form.model.size} : null };
+  try {
+    if (action === "submit") {
+      store.drafts[productId] = clean; writeStore(); setMessage("검토 요청을 저장했습니다.");
+    } else if (action === "approve" && store.drafts[productId]) {
+      store.approved[productId] = store.drafts[productId]; delete store.drafts[productId]; writeStore(); form = clone(store.approved[productId]); setMessage("승인했습니다. a.html에 반영했습니다.");
+    }
+  } catch (error) { setMessage("브라우저 저장 공간에 저장하지 못했습니다.",true); }
+  render();
+});
+window.addEventListener("storage", (event) => {
+  if (event.key === STORAGE_KEY || event.key === null) { store = readStore(); loadForm(); render(); }
+});
+loadForm();
+render();
+</script>
+</body>
+</html>

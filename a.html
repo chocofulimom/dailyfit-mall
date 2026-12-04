@@ -176,6 +176,34 @@ const PRODUCTS = [
   }
 ];
 
+// 검수 완료된 운영자 데이터만 적용합니다. 작성 중인 값은 상세 페이지에 노출하지 않습니다.
+const SIZE_INFO_STORAGE_KEY = "dailyfit-mall-size-info-v1";
+function applyApprovedSizeInfo() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SIZE_INFO_STORAGE_KEY) || "{}");
+    const approved = saved.approved && typeof saved.approved === "object" ? saved.approved : {};
+    PRODUCTS.forEach((product) => {
+      const value = approved[product.id];
+      if (!value || typeof value !== "object") return;
+      if (value.measure === null || (value.measure && Array.isArray(value.measure.cols) && value.measure.rows && typeof value.measure.rows === "object")) {
+        product.measure = value.measure;
+      }
+      if (value.model === null || (value.model && Number.isFinite(Number(value.model.height)) && typeof value.model.size === "string")) {
+        product.model = value.model;
+      }
+    });
+  } catch (error) {
+    // 저장 값이 없거나 읽을 수 없으면 기존 상품 데이터를 사용합니다.
+  }
+}
+applyApprovedSizeInfo();
+window.addEventListener("storage", (event) => {
+  if (event.key === SIZE_INFO_STORAGE_KEY || event.key === null) {
+    applyApprovedSizeInfo();
+    render();
+  }
+});
+
 // ===================================================
 // 2. 화면 상태
 // ===================================================
